@@ -43,6 +43,7 @@ impl ToTokens for JniClass {
             let mut methods = TokenStream::new();
 
             for JavaBinding {
+                attrs,
                 static_tk,
                 signature,
             } in bindings.iter() {
@@ -101,6 +102,7 @@ impl ToTokens for JniClass {
 
                     if static_tk.is_some() {
                         quote! {
+                            #(#attrs)*
                             pub fn #name<'r, 'c>(env: &'r mut ::jni::Env<'c>, #(#args),*) -> ::jni::errors::Result<#ret> {
                                 #(#conversions)*
                                 #capt env.call_static_method(
@@ -114,6 +116,7 @@ impl ToTokens for JniClass {
                         }
                     } else {
                         quote! {
+                            #(#attrs)*
                             pub fn #name<'r, 'c>(&self, env: &'r mut ::jni::Env<'c>, #(#args),*) -> ::jni::errors::Result<#ret> {
                                 #(#conversions)*
                                 #capt env.call_method(
@@ -196,6 +199,7 @@ impl ToTokens for JniClass {
 impl NativeFunction {
     fn output(&self, nats: &mut TokenStream, class_name: &str, uses: &[JavaUse]) {
         let Self {
+            attrs,
             static_tk,
             signature,
             body,
@@ -209,59 +213,81 @@ impl NativeFunction {
 
         let body = body.output(uses);
 
-        let body = if *returns == JavaType::Void {
-            quote! {
-                { {#body}; Ok(()) }
-            }
-        } else if returns.is_primitive() {
-            quote! {
-                {
-                    let x = {#body};
-                    Ok(x)
-                }
-            }
-        } else if returns.is_custom_object() {
-            quote! {
-                {
-                    let v = {#body};
-                    Ok(v.into_java(env)?.into())
-                }
-            }
+        // Inner fn body: user code evaluates to the *concrete* return type.
+        let inner_body = if *returns == JavaType::Void {
+            quote! { { {#body}; Ok(()) } }
         } else {
-            quote! {
-                {
-                    let v = {#body};
-                    v.into_java(env)
-                }
-            }
+            quote! { { Ok({#body}) } }
         };
 
-        let args = params
+        let simplified_args = params
+            .iter()
+            .map(|a| {
+                let name = &a.name;
+                let typ = a.typ.to_rust_simplified_type();
+                quote!(#name: #typ)
+            })
+            .collect::<Vec<_>>();
+
+        let concrete_args = params
             .iter()
             .map(|a| {
                 let name = &a.name;
                 let typ = a.typ.to_rust_concrete_type(uses);
-                quote! {
-                    #name: #typ
-                }
-            });
-        let ret_typ = returns.to_rust_simplified_type();
+                quote!(#name: #typ)
+            })
+            .collect::<Vec<_>>();
 
-        let func = if static_tk.is_some() {
-            quote! {
-                fn #name<'c>(
-                    env: &mut ::jni::Env<'c>,
-                    class: ::jni::objects::JClass<'c>,
-                    #(#args),*
-                ) -> ::jni::errors::Result<#ret_typ> #body
-            }
+        // Done as separate `let`s (not inline in the call) so that `env` isn't
+        // borrowed twice in one expression.
+        let arg_conversions = params
+            .iter()
+            .map(|a| {
+                let name = &a.name;
+                if a.typ.needs_cast() {
+                    let t = a.typ.to_rust_concrete_type(uses);
+                    quote!(let #name = env.cast_local::<#t>(#name)?;)
+                } else {
+                    quote!(let #name = #name.into();)
+                }
+            })
+            .collect::<Vec<_>>();
+        let arg_names = params.iter().map(|a| &a.name).collect::<Vec<_>>();
+
+        let ret_typ = returns.to_rust_simplified_type();
+        let ret_concrete = returns.to_rust_concrete_type(uses);
+
+        let ret_conv = if *returns == JavaType::Void {
+            quote!(Ok(v))
+        } else if returns.needs_cast() {
+            quote!(Ok(env.cast_local::<#ret_typ>(v)?))
         } else {
-            quote! {
-                fn #name<'c>(
+            quote!(Ok(v.into()))
+        };
+
+        let (recv_decl, recv_name) = if static_tk.is_some() {
+            (quote!(class: ::jni::objects::JClass<'c>), quote!(class))
+        } else {
+            (quote!(this: ::jni::objects::JObject<'c>), quote!(this))
+        };
+
+        let func = quote! {
+            #(#attrs)*
+            fn #name<'c>(
+                env: &mut ::jni::Env<'c>,
+                #recv_decl,
+                #(#simplified_args),*
+            ) -> ::jni::errors::Result<#ret_typ> {
+                #[allow(unused_variables)]
+                fn __inner<'c>(
                     env: &mut ::jni::Env<'c>,
-                    this: ::jni::objects::JObject<'c>,
-                    #(#args),*
-                ) -> ::jni::errors::Result<#ret_typ> #body
+                    #recv_decl,
+                    #(#concrete_args),*
+                ) -> ::jni::errors::Result<#ret_concrete> #inner_body
+
+                #(#arg_conversions)*
+                let v = __inner(env, #recv_name, #(#arg_names),*)?;
+                #ret_conv
             }
         };
 
@@ -864,6 +890,9 @@ impl JavaParam {
 }
 
 impl JavaType {
+    fn needs_cast(&self) -> bool {
+        matches!(self, JavaType::Array(a) if !a.is_primitive())
+    }
     fn is_primitive(&self) -> bool {
         !matches!(self, Self::String | Self::Array(_) | Self::Object(_))
     }
@@ -1088,7 +1117,7 @@ impl JavaType {
 }
 
 impl DottedName {
-    fn class_path(&self) -> String {
+    pub(crate) fn class_path(&self) -> String {
         format!("L{};", self.0.iter().map(ToString::to_string).collect::<Vec<_>>().join("/"))
     }
 }

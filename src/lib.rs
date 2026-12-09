@@ -88,6 +88,13 @@ impl<'c> JavaTyped<'c> for String {
     }
 }
 
+impl<'c> JavaTyped<'c> for &String {
+    type JType = JString<'c>;
+    fn into_java<'local>(self, env: &'local mut Env<'c>) -> jni::errors::Result<Self::JType> {
+        env.new_string(self)
+    }
+}
+
 impl<'c, T> JavaTyped<'c> for &[T]
 where
     T: JavaObject + JavaTyped<'c> + Reference<Kind<'c> = T> + AsRef<JObject<'c>>,

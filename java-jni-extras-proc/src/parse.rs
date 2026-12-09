@@ -152,6 +152,8 @@ impl Parse for ClassBody {
 
         while !input.is_empty() {
             if let Err(e) = (|| -> syn::Result<()> {
+                let attrs = input.call(syn::Attribute::parse_outer)?;
+
                 if input.peek(kw::native) || input.peek2(kw::native) {
                     let static_tk = input.parse().ok();
 
@@ -165,6 +167,7 @@ impl Parse for ClassBody {
                     let body = input.parse()?;
 
                     natives.push(NativeFunction {
+                        attrs,
                         static_tk,
                         signature,
                         body,
@@ -175,8 +178,9 @@ impl Parse for ClassBody {
                     let _ = input.parse::<Token![;]>()?;
 
                     bindings.push(JavaBinding {
+                        attrs,
                         static_tk,
-                        signature
+                        signature,
                     });
                 } else if input.peek(Ident) || (input.peek(Token![static]) && input.peek2(Ident)) {
                     let static_tk = input.parse().ok();

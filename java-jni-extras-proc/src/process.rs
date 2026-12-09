@@ -438,7 +438,7 @@ impl JavaType {
             JavaType::Float => "F",
             JavaType::Double => "D",
             JavaType::String => "Ljava/lang/String;",
-            JavaType::Object(o) => return Cow::Owned(format!("L{o};")),
+            JavaType::Object(o) => return Cow::Owned(o.class_path()),
             JavaType::Array(a) => return Cow::Owned(format!("[{}", a.java_signature())),
         })
     }

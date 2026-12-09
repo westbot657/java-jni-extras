@@ -123,11 +123,13 @@ pub(crate) struct JavaField {
 }
 
 pub(crate) struct JavaBinding {
+    pub(crate) attrs: Vec<syn::Attribute>,
     pub(crate) static_tk: Option<Token![static]>,
     pub(crate) signature: JavaFnSignature,
 }
 
 pub(crate) struct NativeFunction {
+    pub(crate) attrs: Vec<syn::Attribute>,
     pub(crate) static_tk: Option<Token![static]>,
     pub(crate) signature: JavaFnSignature,
     pub(crate) body: JavaCodeBlock,
