@@ -1,7 +1,7 @@
 use jni::Env;
 use jni::objects::{JObject, JObjectArray, JPrimitiveArray, JString, Reference, TypeArray};
 use jni::sys::{jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jshort};
-pub use java_jni_extras_proc::java_class;
+pub use java_jni_extras_proc::{java_class, java_expr};
 
 pub trait JavaTyped<'c> {
     type JType;
