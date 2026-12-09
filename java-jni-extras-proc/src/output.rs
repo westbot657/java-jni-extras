@@ -116,7 +116,7 @@ impl ToTokens for JniClass {
                         quote! {
                             pub fn #name<'r, 'c>(&self, env: &'r mut ::jni::Env<'c>, #(#args),*) -> ::jni::errors::Result<#ret> {
                                 #(#conversions)*
-                                #capt = env.call_method(
+                                #capt env.call_method(
                                     &self.0,
                                     ::jni::jni_str!(#name_str),
                                     ::jni::jni_sig!(#sig),
