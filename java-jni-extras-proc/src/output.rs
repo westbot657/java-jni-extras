@@ -9,7 +9,7 @@ use crate::{DottedName, JavaAlloc, JavaArrayRead, JavaArrayWrite, JavaBinding, J
 use crate::process::JniClass;
 
 impl ToTokens for JniClass {
-    fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
         let Self {
             uses,
             struct_name,
@@ -50,7 +50,6 @@ impl ToTokens for JniClass {
                     fn_tk: _,
                     name,
                     params,
-                    arrow: _,
                     returns,
                 } = signature;
 
@@ -59,17 +58,17 @@ impl ToTokens for JniClass {
                 checks.append_all(if static_tk.is_some() {
                     quote! {
                         env.get_static_method_id(
-                            jni::jni_str!(#class_name),
-                            jni::jni_str!(#name),
-                            jni::jni_sig!(#sig),
+                            ::jni::jni_str!(#class_name),
+                            ::jni::jni_str!(#name),
+                            ::jni::jni_sig!(#sig),
                         )?;
                     }
                 } else {
                     quote! {
                         env.get_method_id(
-                            jni::jni_str!(#class_name),
-                            jni::jni_str!(#name),
-                            jni::jni_str!(#sig),
+                            ::jni::jni_str!(#class_name),
+                            ::jni::jni_str!(#name),
+                            ::jni::jni_sig!(#sig),
                         )?;
                     }
                 });
@@ -88,7 +87,7 @@ impl ToTokens for JniClass {
                                 quote!((&#name).into())
                             });
                             a.to_rust_arg(uses)
-                        });
+                        }).collect::<Vec<_>>();
 
                     let ret = returns.to_rust_return_type(uses);
 
@@ -102,24 +101,26 @@ impl ToTokens for JniClass {
 
                     if static_tk.is_some() {
                         quote! {
-                            pub fn #name<'r, 'c>(env: &'r mut jni::Env<'c>, #(#args),*) -> jni::errors::Result<#ret> {
+                            pub fn #name<'r, 'c>(env: &'r mut ::jni::Env<'c>, #(#args),*) -> ::jni::errors::Result<#ret> {
                                 #(#conversions)*
                                 #capt env.call_static_method(
-                                    jni::jni_str!(#class_name),
-                                    jni::jni_str!(#name_str),
-                                    jni::jni_sig!(#sig),
+                                    ::jni::jni_str!(#class_name),
+                                    ::jni::jni_str!(#name_str),
+                                    ::jni::jni_sig!(#sig),
+                                    &[#(#jni_params),*],
                                 )?;
                                 #ret_conv
                             }
                         }
                     } else {
                         quote! {
-                            pub fn #name<'r, 'c>(&self, env: &'r mut jni::Env<'c>, #(#args),*) -> jni::errors::Result<#ret> {
+                            pub fn #name<'r, 'c>(&self, env: &'r mut ::jni::Env<'c>, #(#args),*) -> ::jni::errors::Result<#ret> {
                                 #(#conversions)*
                                 #capt = env.call_method(
                                     &self.0,
-                                    jni::jni_str!(#name_str),
-                                    jni::jni_sig!(#sig),
+                                    ::jni::jni_str!(#name_str),
+                                    ::jni::jni_sig!(#sig),
+                                    &[#(#jni_params),*],
                                 )?;
                                 #ret_conv
                             }
@@ -135,49 +136,49 @@ impl ToTokens for JniClass {
         tokens.append_all(quote! {
             #native_registrations
             #[derive(Default)]
-            pub struct #struct_name<'local>(jni::objects::JObject<'local>);
-            impl<'local> java_jni_extras::JavaTyped<'local> for #struct_name<'local> {
-                type JType = jni::objects::JObject<'local>;
-                fn into_java<'r>(self, env: &'r mut jni::Env<'local>) -> jni::errors::Result<Self::JType> {
+            pub struct #struct_name<'local>(::jni::objects::JObject<'local>);
+            impl<'local> ::java_jni_extras::JavaTyped<'local> for #struct_name<'local> {
+                type JType = ::jni::objects::JObject<'local>;
+                fn into_java<'r>(self, env: &'r mut ::jni::Env<'local>) -> ::jni::errors::Result<Self::JType> {
                     Ok(self.0)
                 }
             }
-            impl<'local> std::ops::Deref for #struct_name<'local> {
-                type Target = jni::objects::JObject<'local>;
+            impl<'local> ::std::ops::Deref for #struct_name<'local> {
+                type Target = ::jni::objects::JObject<'local>;
                 fn deref(&self) -> &Self::Target {
                     &self.0
                 }
             }
-            unsafe impl jni::refs::Reference for #struct_name<'_> {
+            unsafe impl ::jni::refs::Reference for #struct_name<'_> {
                 type Kind<'env> = #struct_name<'env>;
                 type GlobalKind = #struct_name<'static>;
-                fn as_raw(&self) -> jni::sys::jobject { self.0.as_raw() }
-                fn class_name() -> std::borrow::Cow<'static, jni::strings::JNIStr> {
-                    std::borrow::Cow::Borrowed(jni::jni_str!(#class_name))
+                fn as_raw(&self) -> ::jni::sys::jobject { self.0.as_raw() }
+                fn class_name() -> ::std::borrow::Cow<'static, ::jni::strings::JNIStr> {
+                    ::std::borrow::Cow::Borrowed(::jni::jni_str!(#class_name))
                 }
                 fn lookup_class<'caller>(
-                    env: &jni::Env<'_>,
-                    loader_context: &jni::refs::LoaderContext,
-                ) -> jni::errors::Result<impl std::ops::Deref<Target = jni::refs::Global<jni::objects::JClass<'static>>> + 'caller> {
-                    jni::objects::JObject::lookup_class(env, loader_context)
+                    env: &::jni::Env<'_>,
+                    loader_context: &::jni::refs::LoaderContext,
+                ) -> ::jni::errors::Result<impl ::std::ops::Deref<Target = ::jni::refs::Global<::jni::objects::JClass<'static>>> + 'caller> {
+                    ::jni::objects::JObject::lookup_class(env, loader_context)
                 }
             }
-            impl<'l> AsRef<jni::objects::JObject<'l>> for #struct_name<'l> {
-                fn as_ref(&self) -> &jni::objects::JObject<'l> { &self.0 }
+            impl<'l> AsRef<::jni::objects::JObject<'l>> for #struct_name<'l> {
+                fn as_ref(&self) -> &::jni::objects::JObject<'l> { &self.0 }
             }
-            impl<'l> From<#struct_name<'l>> for jni::objects::JObject<'l> {
+            impl<'l> From<#struct_name<'l>> for ::jni::objects::JObject<'l> {
                 fn from(value: #struct_name<'l>) -> Self {
                     value.0
                 }
             }
-            impl<'l> From<jni::objects::JObject<'l>> for #struct_name<'l> {
-                fn from(value: jni::objects::JObject<'l>) -> Self {
+            impl<'l> From<::jni::objects::JObject<'l>> for #struct_name<'l> {
+                fn from(value: ::jni::objects::JObject<'l>) -> Self {
                     Self(value)
                 }
             }
             impl<'local> #struct_name<'local> {
-                pub const JAVA_SIGNATURE: jni::signature::FieldSignature<'static> = jni::jni_sig!(#classpath);
-                pub fn _validate_interface(env: &mut jni::Env<'_>) -> jni::errors::Result<()> {
+                pub const JAVA_SIGNATURE: ::jni::signature::FieldSignature<'static> = ::jni::jni_sig!(#classpath);
+                pub fn _validate_interface(env: &mut ::jni::Env<'_>) -> ::jni::errors::Result<()> {
                     #validation_checks
                     Ok(())
                 }
@@ -203,7 +204,6 @@ impl NativeFunction {
             fn_tk,
             name,
             params,
-            arrow,
             returns,
         } = signature;
 
@@ -250,18 +250,18 @@ impl NativeFunction {
         let func = if static_tk.is_some() {
             quote! {
                 fn #name<'c>(
-                    env: &mut jni::Env<'c>,
-                    class: jni::objects::JClass<'c>,
+                    env: &mut ::jni::Env<'c>,
+                    class: ::jni::objects::JClass<'c>,
                     #(#args),*
-                ) -> jni::errors::Result<#ret_typ> #body
+                ) -> ::jni::errors::Result<#ret_typ> #body
             }
         } else {
             quote! {
                 fn #name<'c>(
-                    env: &mut jni::Env<'c>,
-                    this: jni::objects::JObject<'c>,
+                    env: &mut ::jni::Env<'c>,
+                    this: ::jni::objects::JObject<'c>,
                     #(#args),*
-                ) -> jni::errors::Result<#ret_typ> #body
+                ) -> ::jni::errors::Result<#ret_typ> #body
             }
         };
 
@@ -281,7 +281,7 @@ impl NativeFunction {
             }).unwrap_or_default();
 
         nats.append_all(quote! {
-            const _: jni::NativeMethod = jni::native_method! {
+            const _: ::jni::NativeMethod = ::jni::native_method! {
                 java_type = #class_name,
                 #static_tk extern #fn_tk #name(#(#arg_types),*)#ret,
             };
@@ -383,9 +383,9 @@ impl JavaStaticFieldWrite {
             Some(JavaSignatureTag(signature)) => {
                 quote! {
                     env.set_static_field(
-                        jni::jni_str!(#class),
-                        jni::jni_str!(#field),
-                        jni::jni_sig!(#signature),
+                        ::jni::jni_str!(#class),
+                        ::jni::jni_str!(#field),
+                        ::jni::jni_sig!(#signature),
                         {#value}.into(),
                     )?
                 }
@@ -415,8 +415,8 @@ impl JavaFieldWrite {
                 quote! {
                     env.set_field(
                         &#obj,
-                        jni::jni_str!(#field),
-                        jni::jni_sig!(#signature),
+                        ::jni::jni_str!(#field),
+                        ::jni::jni_sig!(#signature),
                         {#value}.into(),
                     )?
                 }
@@ -474,8 +474,8 @@ impl JavaThrowNew {
         let message = message.output(uses);
         quote! {
             return env.throw_new(
-                jni::jni_str!(#class),
-                jni::strings::JNIString::new({#message}),
+                ::jni::jni_str!(#class),
+                ::jni::strings::JNIString::new({#message}),
             ).map(|_| unreachable!())
         }
     }
@@ -516,9 +516,9 @@ impl JavaStaticCall {
         });
         quote! {
             env.call_static_method(
-                jni::jni_str!(#class),
-                jni::jni_str!(#func),
-                jni::jni_sig!(#signature),
+                ::jni::jni_str!(#class),
+                ::jni::jni_str!(#func),
+                ::jni::jni_sig!(#signature),
                 &[#(#args),*],
             )?
         }
@@ -547,8 +547,8 @@ impl JavaMethodCall {
         quote! {
             env.call_method(
                 &#obj,
-                jni::jni_str!(#func),
-                jni::jni_sig!(#signature),
+                ::jni::jni_str!(#func),
+                ::jni::jni_sig!(#signature),
                 &[#(#args),*],
             )?
         }
@@ -584,9 +584,9 @@ impl JavaStaticFieldRead {
 
         let base = quote! {
             env.get_static_field(
-                jni::jni_str!(#class),
-                jni::jni_str!(#field),
-                jni::jni_sig!(#signature),
+                ::jni::jni_str!(#class),
+                ::jni::jni_str!(#field),
+                ::jni::jni_sig!(#signature),
             )? #cast
         };
 
@@ -624,8 +624,8 @@ impl JavaFieldRead {
         let base = quote! {
             env.get_field(
                 &#obj,
-                jni::jni_str!(#field),
-                jni::jni_sig!(#signature),
+                ::jni::jni_str!(#field),
+                ::jni::jni_sig!(#signature),
             )? #cast
         };
 
@@ -658,7 +658,7 @@ impl JavaArrayRead {
                 e,
             ).to_compile_error()
         };
-        syn::Error::new(
+        syn::Error::new( // FIXME: implement
             array.span(),
             "array reads are not implemented yet"
         ).to_compile_error()
@@ -684,12 +684,12 @@ impl JavaNew {
             quote!({#a}.into())
         });
 
-        // TODO: type coersion with uses
+        // TODO: type coercion with uses
 
         quote! {
             env.new_object(
-                jni::jni_str!(#class),
-                jni::jni_sig!(#signature),
+                ::jni::jni_str!(#class),
+                ::jni::jni_sig!(#signature),
                 &[#(#args),*],
             )?
         }
@@ -699,9 +699,9 @@ impl JavaNew {
 impl JavaAlloc {
     fn output(&self, uses: &[JavaUse]) -> TokenStream {
         let class = self.class.to_string();
-        // TODO: type coersion with uses.
+        // TODO: type coercion with uses.
         quote! {
-            env.alloc_object(jni::jni_str!(#class))?
+            env.alloc_object(::jni::jni_str!(#class))?
         }
     }
 }
@@ -801,7 +801,7 @@ impl<'l> JavaSig<'l> {
             Self::L(l) => {
                 if l == &["java", "lang", "String"] {
                     return Some(
-                        quote! { jni::objects::JString::cast_local(env, {#base})? }
+                        quote! { ::jni::objects::JString::cast_local(env, {#base})? }
                     )
                 }
                 for us in uses {
@@ -850,7 +850,7 @@ impl JavaParam {
     fn rust_to_java(&self) -> TokenStream {
         let name = &self.name;
         quote! {
-            let #name = java_jni_extras::JavaTyped::into_java(#name, env)?;
+            let #name = ::java_jni_extras::JavaTyped::into_java(#name, env)?;
         }
     }
     fn to_rust_arg(&self, uses: &[JavaUse]) -> TokenStream {
@@ -887,7 +887,7 @@ impl JavaType {
             JavaType::Float => quote!(ret.f()),
             JavaType::Double => quote!(ret.d()),
             JavaType::String => quote! {
-                jni::objects::JString::cast_local(env, ret.l()?)
+                ::jni::objects::JString::cast_local(env, ret.l()?)
             },
             JavaType::Object(o) => {
                 if o.to_string() == "java.lang.Object" {
@@ -929,16 +929,16 @@ impl JavaType {
             JavaType::Long => parse_quote!(i64),
             JavaType::Float => parse_quote!(f32),
             JavaType::Double => parse_quote!(f64),
-            JavaType::String => parse_quote!(jni::objects::JString<'c>),
+            JavaType::String => parse_quote!(::jni::objects::JString<'c>),
             JavaType::Object(o) => {
                 Self::resolve_rust_type(o, uses)
             }
             JavaType::Array(a) => {
                 let at = a.to_rust_concrete_type(uses);
                 if a.is_primitive() {
-                    parse_quote!(jni::objects::JPrimitiveArray<'c, #at>)
+                    parse_quote!(::jni::objects::JPrimitiveArray<'c, #at>)
                 } else {
-                    parse_quote!(jni::objects::JObjectArray<'c, #at>)
+                    parse_quote!(::jni::objects::JObjectArray<'c, #at>)
                 }
             }
         }
@@ -946,24 +946,24 @@ impl JavaType {
     fn to_rust_type(&self, uses: &[JavaUse]) -> Type {
         match self {
             JavaType::Void => parse_quote!(()),
-            JavaType::Boolean => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jboolean>),
-            JavaType::Byte => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jbyte>),
-            JavaType::Char => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jchar>),
-            JavaType::Short => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jshort>),
-            JavaType::Int => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jint>),
-            JavaType::Long => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jlong>),
-            JavaType::Float => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jfloat>),
-            JavaType::Double => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::sys::jdouble>),
-            JavaType::String => parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=jni::objects::JString<'c>>),
+            JavaType::Boolean => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jboolean>),
+            JavaType::Byte => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jbyte>),
+            JavaType::Char => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jchar>),
+            JavaType::Short => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jshort>),
+            JavaType::Int => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jint>),
+            JavaType::Long => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jlong>),
+            JavaType::Float => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jfloat>),
+            JavaType::Double => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::sys::jdouble>),
+            JavaType::String => parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::objects::JString<'c>>),
             JavaType::Object(o) => {
                 Self::resolve_rust_type(o, uses)
             }
             JavaType::Array(a) => {
                 let at = a.to_rust_concrete_type(uses);
                 if a.is_primitive() {
-                    parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=JPrimitiveArray<'c, #at>>)
+                    parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::objects::JPrimitiveArray<'c, #at>>)
                 } else {
-                    parse_quote!(impl java_jni_extras::JavaTyped<'c, JType=JObjectArray<'c, #at>>)
+                    parse_quote!(impl ::java_jni_extras::JavaTyped<'c, JType=::jni::objects::JObjectArray<'c, #at>>)
                 }
             }
         }
@@ -971,24 +971,24 @@ impl JavaType {
     fn to_rust_concrete_type(&self, uses: &[JavaUse]) -> Type {
         match self {
             JavaType::Void => parse_quote!(()),
-            JavaType::Boolean => parse_quote!(jni::sys::jboolean),
-            JavaType::Byte => parse_quote!(jni::sys::jbyte),
-            JavaType::Char => parse_quote!(jni::sys::jchar),
-            JavaType::Short => parse_quote!(jni::sys::jshort),
-            JavaType::Int => parse_quote!(jni::sys::jint),
-            JavaType::Long => parse_quote!(jni::sys::jlong),
-            JavaType::Float => parse_quote!(jni::sys::jfloat),
-            JavaType::Double => parse_quote!(jni::sys::jdouble),
-            JavaType::String => parse_quote!(jni::objects::JString<'c>),
+            JavaType::Boolean => parse_quote!(::jni::sys::jboolean),
+            JavaType::Byte => parse_quote!(::jni::sys::jbyte),
+            JavaType::Char => parse_quote!(::jni::sys::jchar),
+            JavaType::Short => parse_quote!(::jni::sys::jshort),
+            JavaType::Int => parse_quote!(::jni::sys::jint),
+            JavaType::Long => parse_quote!(::jni::sys::jlong),
+            JavaType::Float => parse_quote!(::jni::sys::jfloat),
+            JavaType::Double => parse_quote!(::jni::sys::jdouble),
+            JavaType::String => parse_quote!(::jni::objects::JString<'c>),
             JavaType::Object(o) => {
                 Self::resolve_rust_type(o, uses)
             }
             JavaType::Array(a) => {
                 let at = a.to_rust_concrete_type(uses);
                 if a.is_primitive() {
-                    parse_quote!(jni::objects::JPrimitiveArray<'c, #at>)
+                    parse_quote!(::jni::objects::JPrimitiveArray<'c, #at>)
                 } else {
-                    parse_quote!(jni::objects::JObjectArray<'c, #at>)
+                    parse_quote!(::jni::objects::JObjectArray<'c, #at>)
                 }
             }
         }
@@ -996,24 +996,24 @@ impl JavaType {
     fn to_rust_simplified_type(&self) -> Type {
         match self {
             JavaType::Void => parse_quote!(()),
-            JavaType::Boolean => parse_quote!(jni::sys::jboolean),
-            JavaType::Byte => parse_quote!(jni::sys::jbyte),
-            JavaType::Char => parse_quote!(jni::sys::jchar),
-            JavaType::Short => parse_quote!(jni::sys::jshort),
-            JavaType::Int => parse_quote!(jni::sys::jint),
-            JavaType::Long => parse_quote!(jni::sys::jlong),
-            JavaType::Float => parse_quote!(jni::sys::jfloat),
-            JavaType::Double => parse_quote!(jni::sys::jdouble),
-            JavaType::String => parse_quote!(jni::objects::JString<'c>),
+            JavaType::Boolean => parse_quote!(::jni::sys::jboolean),
+            JavaType::Byte => parse_quote!(::jni::sys::jbyte),
+            JavaType::Char => parse_quote!(::jni::sys::jchar),
+            JavaType::Short => parse_quote!(::jni::sys::jshort),
+            JavaType::Int => parse_quote!(::jni::sys::jint),
+            JavaType::Long => parse_quote!(::jni::sys::jlong),
+            JavaType::Float => parse_quote!(::jni::sys::jfloat),
+            JavaType::Double => parse_quote!(::jni::sys::jdouble),
+            JavaType::String => parse_quote!(::jni::objects::JString<'c>),
             JavaType::Object(_) => {
                 parse_quote!(jni::objects::JObject<'c>)
             }
             JavaType::Array(a) => {
                 let at = a.to_rust_simplified_type();
                 if a.is_primitive() {
-                    parse_quote!(jni::objects::JPrimitiveArray<'c, #at>)
+                    parse_quote!(::jni::objects::JPrimitiveArray<'c, #at>)
                 } else {
-                    parse_quote!(jni::objects::JObjectArray<'c, #at>)
+                    parse_quote!(::jni::objects::JObjectArray<'c, #at>)
                 }
             }
         }
@@ -1032,7 +1032,7 @@ impl JavaType {
                 *rt.parts.last_mut().unwrap() = n.clone();
                 parse_quote!(#rt<'c>)
             } else {
-                parse_quote!(jni::objects::JObject<'c>)
+                parse_quote!(::jni::objects::JObject<'c>)
             }
         }
     }

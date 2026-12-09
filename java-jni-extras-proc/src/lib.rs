@@ -137,7 +137,6 @@ pub(crate) struct JavaFnSignature {
     pub(crate) fn_tk: Token![fn],
     pub(crate) name: Ident,
     pub(crate) params: Punctuated<JavaParam, Token![,]>,
-    pub(crate) arrow: Option<Token![->]>,
     pub(crate) returns: JavaType,
 }
 

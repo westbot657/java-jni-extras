@@ -7,14 +7,14 @@ use syn::{Ident, Token, braced, bracketed, parenthesized};
 use crate::*;
 
 impl Parse for DottedName {
-    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         let inner = Punctuated::parse_separated_nonempty(input)?;
         Ok(Self(inner))
     }
 }
 
 impl Parse for PathSepName {
-    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         let prefix = if input.peek(Token![crate]) {
             let _ = input.parse::<Token![crate]>()?;
             let _ = input.parse::<Token![::]>()?;
@@ -47,7 +47,7 @@ impl Parse for PathSepName {
 }
 
 impl Parse for JavaClassDef {
-    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         let _ = input.parse::<kw::package>()?;
         let package: DottedName = input.parse()?;
         let _ = input.parse::<Token![;]>()?;
@@ -111,7 +111,7 @@ impl Parse for JavaClassDef {
 }
 
 impl Parse for JavaClass {
-    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         let _ = input.parse::<kw::class>()?;
         let name = input.parse()?;
         let body = input.parse()?;
@@ -124,7 +124,7 @@ impl Parse for JavaClass {
 }
 
 impl Parse for ClassBody {
-    fn parse(body: syn::parse::ParseStream) -> syn::Result<Self> {
+    fn parse(body: ParseStream) -> syn::Result<Self> {
         let input;
         braced!(input in body);
         let mut fields = Vec::new();
@@ -217,19 +217,18 @@ impl Parse for JavaFnSignature {
         parenthesized!(args in input);
         let params = Punctuated::parse_terminated(&args)?;
 
-        let (arrow, returns) = if input.peek(Token![->]) {
-            let arrow = input.parse()?;
+        let returns = if input.peek(Token![->]) {
+            let _arrow: Token![->] = input.parse()?;
             let ty = input.parse()?;
-            (Some(arrow), ty)
+            ty
         } else {
-            (None, JavaType::Void)
+            JavaType::Void
         };
 
         Ok(Self {
             fn_tk,
             name,
             params,
-            arrow,
             returns,
         })
     }
@@ -250,6 +249,7 @@ impl Parse for JavaParam {
 
 impl Parse for JavaType {
     fn parse(input: ParseStream) -> syn::Result<Self> {
+        #[allow(unused_labels)]
         let mut base = 'base: {
             macro_rules! check {
                 ($tk:tt, $v:tt) => {
