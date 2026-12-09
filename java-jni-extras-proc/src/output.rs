@@ -54,12 +54,13 @@ impl ToTokens for JniClass {
                 } = signature;
 
                 let sig = signature.jni_signature();
+                let name_str = name.to_string();
 
                 checks.append_all(if static_tk.is_some() {
                     quote! {
                         env.get_static_method_id(
                             ::jni::jni_str!(#class_name),
-                            ::jni::jni_str!(#name),
+                            ::jni::jni_str!(#name_str),
                             ::jni::jni_sig!(#sig),
                         )?;
                     }
@@ -67,13 +68,12 @@ impl ToTokens for JniClass {
                     quote! {
                         env.get_method_id(
                             ::jni::jni_str!(#class_name),
-                            ::jni::jni_str!(#name),
+                            ::jni::jni_str!(#name_str),
                             ::jni::jni_sig!(#sig),
                         )?;
                     }
                 });
                 let method = {
-                    let name_str = name.to_string();
                     let mut conversions = Vec::new();
                     let mut jni_params = Vec::new();
                     let args = params
